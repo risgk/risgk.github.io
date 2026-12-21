@@ -5885,7 +5885,8 @@
       g.stroke();
       if (spacing >= 3) {
         g.beginPath();
-        g.strokeStyle = '#d62728';
+        g.strokeStyle = '#ff8c00';
+        g.lineWidth = 2;
         for (let k = Math.ceil(nyquist / f0); k * f0 < rate; k++) {
           const f = rate - k * f0;
           if (log && f < fMin) continue;
@@ -5902,7 +5903,7 @@
     g.textAlign = 'right';
     g.textBaseline = 'top';
     legend.forEach((text, i) => {
-      g.fillStyle = ['#888', '#1f77b4', '#d62728'][i];
+      g.fillStyle = ['#888', '#1f77b4', '#e07b00'][i];
       g.fillText(text, c.w - 8, top + 4 + i * 16);
     });
   }
