@@ -6106,7 +6106,7 @@
     const narrow = matchMedia('(max-width: 800px)').matches;
     if (!controls.hidden) {
       if (!narrow) controls.style.minHeight = height + 'px';
-      if (!scopeTab.hidden) scopeTab.style.height = Math.max(320, height) + 'px';
+      scopeFitBeside();
     } else if (!scopeTab.hidden) {
       scopeTab.style.height = Math.max(320, height) + 'px';
     } else if (!app.hidden) {
@@ -6121,6 +6121,28 @@
     }
   }
   window.addEventListener('resize', fitTabArea);
+
+  // The Scope beside the controls runs from where it stands to the soft keyboard: from under the
+  // header as the page opens, and up to the top of the window (where it sticks) as the page scrolls
+  // the header away, so that it takes all the height left whatever is scrolled. Its top is that of
+  // the Controls tab, or where it sticks, so that its own height does not move it.
+  const SCOPE_STICKY_TOP = 10;  // As #tab-scope's top in the CSS
+  function scopeFitBeside() {
+    const tab = document.getElementById('tab-scope');
+    const controls = document.getElementById('tab-controls');
+    if (tab.hidden || tab.parentNode !== controls) return;
+    const keyboard = document.getElementById('kbd-panel').offsetHeight;
+    const body = getComputedStyle(document.body);
+    const around = (parseFloat(body.rowGap) || 0) + (parseFloat(body.paddingBottom) || 0);
+    const top = Math.max(SCOPE_STICKY_TOP, controls.getBoundingClientRect().top);
+    tab.style.height = Math.max(320, Math.round(window.innerHeight - top - around - keyboard)) + 'px';
+  }
+  let scopeFitPending = false;
+  window.addEventListener('scroll', () => {
+    if (scopeFitPending) return;
+    scopeFitPending = true;
+    requestAnimationFrame(() => { scopeFitPending = false; scopeFitBeside(); });
+  }, { passive: true });
   // The soft keyboard takes its height only once its keys are fitted, and what is above the tabs
   // may wrap once the fonts are in, both after the first fit; fitted again, the page would
   // otherwise run past the window by the difference (22 px at 1920 x 1080).
