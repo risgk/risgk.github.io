@@ -1716,8 +1716,11 @@
     </div>
     <div class="form-group">
       <label for="scope-span">Time</label>
-      <select id="scope-span" title="The span of the waveform, from a rising zero crossing">
+      <select id="scope-span" title="The span of the waveform, from a rising zero crossing: in cycles of the last note played (without Pitch Bend or the oscillator's own pitch settings), or in ms">
+        <option value="1c">1 Cycle</option>
         <option value="cycles">2 Cycles</option>
+        <option value="4c">4 Cycles</option>
+        <option value="8c">8 Cycles</option>
         <option value="2">2 ms</option>
         <option value="5">5 ms</option>
         <option value="10">10 ms</option>
@@ -5761,8 +5764,9 @@
     const g = c.g;
     const n = data.length;
     let span;
-    if (scope.prefs.span === 'cycles') {
-      span = Math.round(2 * rate / scopeNoteHz(scope.note === null ? 60 : scope.note));
+    const cycles = { '1c': 1, 'cycles': 2, '4c': 4, '8c': 8 }[scope.prefs.span];
+    if (cycles) {
+      span = Math.round(cycles * rate / scopeNoteHz(scope.note === null ? 60 : scope.note));
     } else {
       span = Math.round(Number(scope.prefs.span) * rate / 1000);
     }
