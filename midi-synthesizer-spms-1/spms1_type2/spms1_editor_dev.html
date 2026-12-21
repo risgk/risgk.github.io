@@ -1657,6 +1657,7 @@
       body.scope-beside #tab-controls > #tab-scope {
         position: sticky;
         top: 10px;
+        transition: height 0.15s ease-out;
       }
     }
     @media (min-width: 1800px) {
@@ -6122,10 +6123,11 @@
   }
   window.addEventListener('resize', fitTabArea);
 
-  // The Scope beside the controls runs from where it stands to the soft keyboard: from under the
-  // header as the page opens, and up to the top of the window (where it sticks) as the page scrolls
-  // the header away, so that it takes all the height left whatever is scrolled. Its top is that of
-  // the Controls tab, or where it sticks, so that its own height does not move it.
+  // The Scope beside the controls has two heights: from under the header to the soft keyboard as
+  // the page opens, and, once the page has scrolled the header away and it sticks, from the top of
+  // the window to the keyboard. It changes between them at once (with a short transition in the
+  // CSS), not with every pixel scrolled, so that its scales do not stretch as the page scrolls.
+  // Whether it sticks is taken from the Controls tab's top, so that its own height does not move it.
   const SCOPE_STICKY_TOP = 10;  // As #tab-scope's top in the CSS
   function scopeFitBeside() {
     const tab = document.getElementById('tab-scope');
@@ -6134,8 +6136,10 @@
     const keyboard = document.getElementById('kbd-panel').offsetHeight;
     const body = getComputedStyle(document.body);
     const around = (parseFloat(body.rowGap) || 0) + (parseFloat(body.paddingBottom) || 0);
-    const top = Math.max(SCOPE_STICKY_TOP, controls.getBoundingClientRect().top);
-    tab.style.height = Math.max(320, Math.round(window.innerHeight - top - around - keyboard)) + 'px';
+    const rectTop = controls.getBoundingClientRect().top;
+    const top = rectTop <= SCOPE_STICKY_TOP ? SCOPE_STICKY_TOP : rectTop + window.scrollY;
+    const height = Math.max(320, Math.round(window.innerHeight - top - around - keyboard)) + 'px';
+    if (tab.style.height !== height) tab.style.height = height;
   }
   let scopeFitPending = false;
   window.addEventListener('scroll', () => {
