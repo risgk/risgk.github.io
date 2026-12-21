@@ -1667,6 +1667,14 @@
     @media (min-width: 1800px) {
       body.scope-beside .editor-grid { grid-template-columns: 1fr 1fr; }
     }
+    /* Beside the controls, in half the window, the bar is packed tighter, smaller text and thinner
+       selects and buttons, so that it takes fewer lines and leaves the graphs the height. */
+    body.scope-beside #tab-controls > #tab-scope { padding: 8px 10px 10px; gap: 6px; }
+    body.scope-beside #tab-controls > #tab-scope .scope-bar { gap: 4px 8px; font-size: 0.75rem; }
+    body.scope-beside #tab-controls > #tab-scope .scope-bar .form-group { gap: 3px; }
+    body.scope-beside #tab-controls > #tab-scope .scope-bar select { padding: 2px 4px; font-size: 0.75rem; }
+    body.scope-beside #tab-controls > #tab-scope .scope-bar .btn { padding: 2px 8px; font-size: 0.75rem; }
+    body.scope-beside #tab-controls > #tab-scope .scope-views { gap: 6px; }
     .scope-views canvas {
       display: block;
       width: 100%;
@@ -1774,10 +1782,10 @@
     </div>
     <div class="form-group">
       <label for="scope-level">Level</label>
-      <select id="scope-level" title="The scale of the spectrum: dB shows the small aliases as the ear hears them; Linear, with a full-scale sine wave at 1 and scaled up by Gain, shows the harmonics of a sawtooth wave falling as 1, 1/2, 1/3, ...; Linear (Normalized) puts the highest component of the last 0.3 s at 1, whatever the volume">
+      <select id="scope-level" title="The scale of the spectrum: dB shows the small aliases as the ear hears them; Linear, with a full-scale sine wave at 1 and scaled up by Gain, shows the harmonics of a sawtooth wave falling as 1, 1/2, 1/3, ...; Normalized, linear, puts the highest component of the last 0.3 s at 1, whatever the volume">
         <option value="db">dB</option>
         <option value="lin">Linear</option>
-        <option value="norm">Linear (Normalized)</option>
+        <option value="norm">Normalized</option>
       </select>
     </div>
     <label class="check" title="Marks above the spectrum where the harmonics of the last note played are, and below it where those above the Nyquist frequency fold back to (aliasing). The pitch is that of the note alone, without Pitch Bend or the oscillator's own pitch settings"><input type="checkbox" id="scope-harmonics"> Harmonics</label>
@@ -5913,11 +5921,14 @@
     g.textAlign = 'left';
     g.textBaseline = 'bottom';
     g.textBaseline = 'top';
+    // In a low plot, as beside the controls, every other line is labeled, so that the labels do not
+    // run into each other.
+    const roomy = (bottom - top) / 6 >= 16;
     if (linear || normalized) {
       for (let a = 10; a >= 0; a -= 2) {
         const y = Math.round(bottom - (bottom - top) * a / 10) + 0.5;
         g.moveTo(0, y); g.lineTo(c.w, y);
-        if (a > 0) g.fillText(String(normalized ? a / 10 : a / 10 / scope.specGain.gain), 4, y + 2);
+        if (a > 0 && (roomy || a % 4 === 0)) g.fillText(String(normalized ? a / 10 : a / 10 / scope.specGain.gain), 4, y + 2);
       }
       if (normalized) {
         // 1/2, 1/3 and 1/4, where the harmonics of a sawtooth wave reach.
@@ -5937,7 +5948,7 @@
       for (let db = SCOPE_DB_MAX; db >= SCOPE_DB_MIN; db -= 20) {
         const y = Math.round(yOf(db)) + 0.5;
         g.moveTo(0, y); g.lineTo(c.w, y);
-        if (db > SCOPE_DB_MIN) g.fillText(db + ' dB', 4, y + 2);
+        if (db > SCOPE_DB_MIN && (roomy || db % 40 === 0)) g.fillText(db + ' dB', 4, y + 2);
       }
     }
     const ticks = [];
@@ -6084,6 +6095,7 @@
       if (tab.parentNode === controls) controls.after(tab);
       tab.hidden = currentTab !== 'scope';
     }
+    scopeFixStatus();
     fitTabArea();
     scopeShow(!tab.hidden);
   }
