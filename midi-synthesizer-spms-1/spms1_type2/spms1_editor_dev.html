@@ -1726,6 +1726,18 @@
       </select>
     </div>
     <div class="form-group">
+      <label for="scope-gain">Gain</label>
+      <select id="scope-gain" title="The scale of the waveform alone (not of the sound, nor of the spectrum). Auto fits the peak of the last 0.3 s to about 80% of the height, in steps of 2, at once for a louder sound and after a second for a softer one">
+        <option value="auto">Auto</option>
+        <option value="1">&times;1</option>
+        <option value="2">&times;2</option>
+        <option value="4">&times;4</option>
+        <option value="8">&times;8</option>
+        <option value="16">&times;16</option>
+        <option value="32">&times;32</option>
+      </select>
+    </div>
+    <div class="form-group">
       <label for="scope-axis">Frequency</label>
       <select id="scope-axis" title="Linear shows the harmonics folding back from the Nyquist frequency as a mirror; Log shows the octaves alike">
         <option value="lin">Linear</option>
@@ -5494,7 +5506,9 @@
   // where a full-scale sine wave reads 20 log10(0.42 / 2), so that much is added: it reads 0 dB.
   const SCOPE_DB_OFFSET = -20 * Math.log10(0.42 / 2);
   const scope = {
-    prefs: { source: 'synth', deviceId: '', span: 'cycles', axis: 'lin', harmonics: true },
+    prefs: { source: 'synth', deviceId: '', span: 'cycles', gain: 'auto', axis: 'lin', harmonics: true },
+    gain: 1,             // The scale of the waveform now
+    gainUpSince: 0,      // Since when (ms) Auto would have the scale up, or 0
     note: null,          // The last note played on the MIDI channel, for the harmonics and 2 Cycles
     visible: false,
     frozen: false,
@@ -5673,11 +5687,46 @@
     analyser.getFloatTimeDomainData(scope.time);
     analyser.getFloatFrequencyData(scope.freq);
     let peak = 0;
-    for (let i = n - 4800; i < n; i++) peak = Math.max(peak, Math.abs(scope.time[i]));
+    for (let i = n - Math.round(rate * 0.1); i < n; i++) peak = Math.max(peak, Math.abs(scope.time[i]));
+    scopeUpdateGain(scope.time, rate);
     status.textContent = [noteText, 'Peak: ' + (peak > 0 ? (20 * Math.log10(peak)).toFixed(1) + ' dBFS' : '-inf'),
                           (rate / 1000) + ' kHz'].filter(t => t).join('   ');
     scopeDrawWave(wave, scope.time, rate);
     scopeDrawSpectrum(spectrum, scope.freq, rate);
+  }
+
+  const SCOPE_GAINS = [1, 2, 4, 8, 16, 32];
+
+  // Auto: the highest step that keeps the peak of the last 0.3 s within 80% of the height; down at
+  // once, so that a louder sound never runs off, and up only after it has been wanted for a second,
+  // so that a sound dying away does not make it jump; left as it is in silence (below -60 dBFS).
+  function scopeUpdateGain(data, rate) {
+    if (scope.prefs.gain !== 'auto') {
+      scope.gain = Number(scope.prefs.gain);
+      scope.gainUpSince = 0;
+      return;
+    }
+    let peak = 0;
+    for (let i = data.length - Math.round(rate * 0.3); i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+    if (peak < 0.001) {
+      scope.gainUpSince = 0;
+      return;
+    }
+    let wanted = 1;
+    SCOPE_GAINS.forEach(g => { if (peak * g <= 0.8) wanted = g; });
+    const now = performance.now();
+    if (wanted < scope.gain) {
+      scope.gain = wanted;
+      scope.gainUpSince = 0;
+    } else if (wanted > scope.gain) {
+      if (!scope.gainUpSince) scope.gainUpSince = now;
+      if (now - scope.gainUpSince >= 1000) {
+        scope.gain = wanted;
+        scope.gainUpSince = 0;
+      }
+    } else {
+      scope.gainUpSince = 0;
+    }
   }
 
   function scopeDrawWave(c, data, rate) {
@@ -5704,13 +5753,18 @@
       }
     }
     const mid = c.h / 2;
-    const amp = c.h / 2 - 6;
+    const full = c.h / 2 - 6;     // Where +-1 / gain is drawn
+    const amp = full * scope.gain;
     g.strokeStyle = '#e1e4e6';
     g.lineWidth = 1;
     g.beginPath();
-    [mid - amp, mid, mid + amp].forEach(y => { g.moveTo(0, Math.round(y) + 0.5); g.lineTo(c.w, Math.round(y) + 0.5); });
+    [mid - full, mid, mid + full].forEach(y => { g.moveTo(0, Math.round(y) + 0.5); g.lineTo(c.w, Math.round(y) + 0.5); });
     for (let k = 1; k < 10; k++) { const x = Math.round(c.w * k / 10) + 0.5; g.moveTo(x, 0); g.lineTo(x, c.h); }
     g.stroke();
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, c.w, c.h);
+    g.clip();
     g.strokeStyle = '#E0115F';
     g.lineWidth = 1.5;
     g.beginPath();
@@ -5733,10 +5787,19 @@
       }
     }
     g.stroke();
+    g.restore();
     g.fillStyle = '#666';
     g.textAlign = 'left';
     g.textBaseline = 'top';
-    g.fillText((span / rate * 1000).toFixed(span / rate < 0.01 ? 2 : 1) + ' ms', 6, 4);
+    g.fillText((span / rate * 1000).toFixed(span / rate < 0.01 ? 2 : 1) + ' ms   \u00d7' + scope.gain +
+               (scope.prefs.gain === 'auto' ? ' (Auto)' : ''), 6, 4);
+    const level = String(1 / scope.gain);
+    g.textAlign = 'right';
+    g.fillStyle = '#888';
+    g.textBaseline = 'top';
+    g.fillText('+' + level, c.w - 6, mid - full + 2);
+    g.textBaseline = 'bottom';
+    g.fillText('-' + level, c.w - 6, mid + full - 2);
   }
 
   function scopeDrawSpectrum(c, data, rate) {
@@ -5849,15 +5912,18 @@
     const source = document.getElementById('scope-source');
     const device = document.getElementById('scope-device');
     const span = document.getElementById('scope-span');
+    const gain = document.getElementById('scope-gain');
     const axis = document.getElementById('scope-axis');
     const harmonics = document.getElementById('scope-harmonics');
     source.value = scope.prefs.source;
     span.value = scope.prefs.span;
+    gain.value = scope.prefs.gain;
     axis.value = scope.prefs.axis;
     harmonics.checked = scope.prefs.harmonics;
     source.addEventListener('change', () => { scope.prefs.source = source.value; saveScopePrefs(); scope.time = null; scopeApplySource(); });
     device.addEventListener('change', () => { scope.prefs.deviceId = device.value; saveScopePrefs(); scope.time = null; scopeApplySource(); });
     span.addEventListener('change', () => { scope.prefs.span = span.value; saveScopePrefs(); });
+    gain.addEventListener('change', () => { scope.prefs.gain = gain.value; saveScopePrefs(); scopeUpdateGain(scope.time || new Float32Array(16384), 48000); });
     axis.addEventListener('change', () => { scope.prefs.axis = axis.value; saveScopePrefs(); });
     harmonics.addEventListener('change', () => { scope.prefs.harmonics = harmonics.checked; saveScopePrefs(); });
     document.getElementById('scope-freeze').addEventListener('click', () => scopeSetFrozen(!scope.frozen));
