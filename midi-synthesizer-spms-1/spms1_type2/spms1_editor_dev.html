@@ -5846,7 +5846,9 @@
     const nyquist = rate / 2;
     const log = scope.prefs.axis === 'log';
     const fMin = 20;
-    const top = 18, bottom = c.h - 18;
+    // The marks of the harmonics go above the plot, those of the aliases under it, above the
+    // labels of the frequencies.
+    const top = 18, bottom = c.h - 30;
     const xOf = f => log ? c.w * Math.log(f / fMin) / Math.log(nyquist / fMin) : c.w * f / nyquist;
     const fOf = x => log ? fMin * Math.pow(nyquist / fMin, x / c.w) : nyquist * x / c.w;
     const linear = scope.prefs.level === 'lin';
@@ -5904,7 +5906,7 @@
     ticks.forEach(f => {
       const x = Math.round(xOf(f)) + 0.5;
       g.moveTo(x, top); g.lineTo(x, bottom);
-      g.fillText(kHz(f) + 'Hz', x, bottom + 3);
+      g.fillText(kHz(f) + 'Hz', x, bottom + 15);
     });
     g.stroke();
 
@@ -5951,12 +5953,11 @@
       if (spacing >= 3) {
         g.beginPath();
         g.strokeStyle = '#ff8c00';
-        g.lineWidth = 2;
         for (let k = Math.ceil(nyquist / f0); k * f0 < rate; k++) {
           const f = rate - k * f0;
           if (log && f < fMin) continue;
           const x = Math.round(xOf(f)) + 0.5;
-          g.moveTo(x, bottom - 10); g.lineTo(x, bottom - 1);
+          g.moveTo(x, bottom + 3); g.lineTo(x, bottom + 12);
         }
         g.stroke();
       }
