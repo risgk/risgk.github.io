@@ -661,11 +661,11 @@
     .side .panel > h2 .fold-toggle {
       white-space: nowrap;
     }
-    /* Hidden, the bar keeps only the heading and Panic, which a note left on still needs. */
+    /* Hidden, the bar keeps only the heading, the hint of the PC keys, which still play, and Panic,
+       which a note left on still needs. */
     #kbd-panel.collapsed .keyboard-frame,
     #kbd-panel.collapsed #kbd-oct-down,
     #kbd-panel.collapsed #kbd-oct-up,
-    #kbd-panel.collapsed .kbd-hint,
     #kbd-panel.collapsed .kbd-hold {
       display: none;
     }
@@ -1913,7 +1913,7 @@
     <h2><button type="button" class="fold-toggle" id="kbd-toggle" aria-expanded="true" title="Show or hide the soft keyboard"><span class="fold-caret" aria-hidden="true">&#9660;</span><span id="kbd-label">Soft Keyboard</span></button></h2>
     <button class="btn" id="kbd-oct-down" title="Octave Down">&#9664;</button>
     <button class="btn" id="kbd-oct-up" title="Octave Up">&#9654;</button>
-    <span class="kbd-hint">PC Keys: A - K, Z / X</span>
+    <span class="kbd-hint">PC Keys: A - K (A = <span id="kbd-hint-octave">C4</span>), Z / X</span>
     <button class="btn kbd-hold" id="kbd-hold" aria-pressed="false" title="The key released keeps its note on, until Hold is turned off">Hold</button>
     <button class="btn kbd-panic" id="kbd-panic" title="All Sound Off, Pitch Bend to the center, and the keys held let go">Panic</button>
   </div>
@@ -5294,7 +5294,9 @@
   }
 
   // The center of the visible area, in semitones of the upper half from C-1.
+  // A hidden keyboard has no width to scroll, so it is where it was kept (Z and X move that).
   function kbGetCenter() {
+    if (kbPrefs.hidden) return kbPrefs.center;
     const scroll = document.getElementById('kb-scroll');
     return (scroll.scrollLeft + scroll.clientWidth / 2) / kbKeyWidth();
   }
@@ -5303,6 +5305,19 @@
     const scroll = document.getElementById('kb-scroll');
     scroll.scrollLeft = center * kbKeyWidth() - scroll.clientWidth / 2;
     kbUpdateScrollbar();
+    kbUpdateHint();
+  }
+
+  // The note the A key plays, in the hint beside the heading, so that the octave of the PC keys is
+  // known with the keyboard hidden too.
+  function kbPcBase() {
+    return Math.round((kbGetCenter() - KB_CENTER_OFFSET) / 12) * 12 + 12;
+  }
+  function kbUpdateHint() {
+    const base = kbPcBase();
+    const text = 'C' + (Math.floor(base / 12) - 1);
+    const span = document.getElementById('kbd-hint-octave');
+    if (span.textContent !== text) span.textContent = text;
   }
 
   // To the 37 keys from the next C to the left or to the right of where the keyboard is, the
@@ -5358,13 +5373,13 @@
     }
   }
 
-  // Not while the keyboard is hidden, nor while typing in a field or choosing in a select, which
-  // picks an item by its letter, and not with Ctrl, Alt or Command, which belong to the
-  // browser's shortcuts.
+  // Also while the keyboard is hidden, as when the Scope takes its height; not while typing in a
+  // field or choosing in a select, which picks an item by its letter, and not with Ctrl, Alt or
+  // Command, which belong to the browser's shortcuts.
   function kbPcKeyEnabled(e) {
     const t = e.target;
     const tag = t.tagName;
-    return !kbPrefs.hidden && !e.ctrlKey && !e.altKey && !e.metaKey &&
+    return !e.ctrlKey && !e.altKey && !e.metaKey &&
       tag !== 'SELECT' && tag !== 'TEXTAREA' && !t.isContentEditable &&
       !(tag === 'INPUT' && t.type !== 'range' && t.type !== 'button' && t.type !== 'checkbox');
   }
@@ -5459,7 +5474,7 @@
       kbReleaseFocus(e);
       const id = 'key:' + e.code;
       if (e.repeat || kbPointers.has(id)) return;
-      const note = Math.round((kbGetCenter() - KB_CENTER_OFFSET) / 12) * 12 + 12 + offset;
+      const note = kbPcBase() + offset;
       if (note >= 0 && note <= KB_NOTE_MAX) kbPress(id, note);
     });
     document.addEventListener('keyup', e => kbRelease('key:' + e.code));
@@ -5477,6 +5492,7 @@
       // A hidden keyboard has no width, so where it scrolls to then is not a position to keep.
       if (kbPrefs.hidden) return;
       kbUpdateScrollbar();
+      kbUpdateHint();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => { kbPrefs.center = kbGetCenter(); saveKbPrefs(); }, 200);
     });
