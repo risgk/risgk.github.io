@@ -1749,9 +1749,10 @@
     </div>
     <div class="form-group">
       <label for="scope-level">Level</label>
-      <select id="scope-level" title="The scale of the spectrum: dB shows the small aliases as the ear hears them; Linear, with a full-scale sine wave at 1 and scaled up by Gain, shows the harmonics of a sawtooth wave falling as 1, 1/2, 1/3, ...">
+      <select id="scope-level" title="The scale of the spectrum: dB shows the small aliases as the ear hears them; Linear, with a full-scale sine wave at 1 and scaled up by Gain, shows the harmonics of a sawtooth wave falling as 1, 1/2, 1/3, ...; Linear (Normalized) puts the highest component of the last 0.3 s at 1, whatever the volume">
         <option value="db">dB</option>
         <option value="lin">Linear</option>
+        <option value="norm">Linear (Normalized)</option>
       </select>
     </div>
     <label class="check" title="Marks above the spectrum where the harmonics of the last note played are, and below it where those above the Nyquist frequency fold back to (aliasing). The pitch is that of the note alone, without Pitch Bend or the oscillator's own pitch settings"><input type="checkbox" id="scope-harmonics"> Harmonics</label>
@@ -5521,6 +5522,7 @@
     gainUpSince: 0,      // Since when (ms) Auto would have the scale up, or 0
     specGain: { gain: 1, upSince: 0 },  // The same for the spectrum in Linear
     specPeaks: [],       // [time (ms), the highest bin] of the frames of the last 0.3 s
+    specPeak: 0,         // The highest of them
     note: null,          // The last note played on the MIDI channel, for the harmonics and 2 Cycles
     visible: false,
     frozen: false,
@@ -5738,7 +5740,17 @@
 
   // The waveform's, from the peak of the last 0.3 s; the spectrum's in Linear, from its highest
   // bin, as one harmonic is much smaller than the peak of the waveform. A fixed Gain sets both.
+  // The highest bin of the last 0.3 s is kept for Linear (Normalized) too, which puts it at 1.
   function scopeUpdateGain(data, rate) {
+    scope.specPeak = 0;
+    if (scope.freq && scope.prefs.level !== 'db') {
+      let db = -Infinity;
+      for (let i = 0; i < scope.freq.length; i++) db = Math.max(db, scope.freq[i]);
+      const now = performance.now();
+      scope.specPeaks.push([now, Math.pow(10, (db + SCOPE_DB_OFFSET) / 20)]);
+      while (scope.specPeaks[0][0] < now - 300) scope.specPeaks.shift();
+      scope.specPeak = Math.max(...scope.specPeaks.map(p => p[1]));
+    }
     if (scope.prefs.gain !== 'auto') {
       scope.gain = scope.specGain.gain = Number(scope.prefs.gain);
       scope.gainUpSince = scope.specGain.upSince = 0;
@@ -5750,14 +5762,7 @@
     scopeAutoGain(wave, peak, SCOPE_GAINS);
     scope.gain = wave.gain;
     scope.gainUpSince = wave.upSince;
-    if (scope.freq && scope.prefs.level === 'lin') {
-      let db = -Infinity;
-      for (let i = 0; i < scope.freq.length; i++) db = Math.max(db, scope.freq[i]);
-      const now = performance.now();
-      scope.specPeaks.push([now, Math.pow(10, (db + SCOPE_DB_OFFSET) / 20)]);
-      while (scope.specPeaks[0][0] < now - 300) scope.specPeaks.shift();
-      scopeAutoGain(scope.specGain, Math.max(...scope.specPeaks.map(p => p[1])), SCOPE_SPEC_GAINS);
-    }
+    if (scope.prefs.level === 'lin') scopeAutoGain(scope.specGain, scope.specPeak, SCOPE_SPEC_GAINS);
   }
 
   function scopeDrawWave(c, data, rate) {
@@ -5845,8 +5850,11 @@
     const xOf = f => log ? c.w * Math.log(f / fMin) / Math.log(nyquist / fMin) : c.w * f / nyquist;
     const fOf = x => log ? fMin * Math.pow(nyquist / fMin, x / c.w) : nyquist * x / c.w;
     const linear = scope.prefs.level === 'lin';
-    // dB, or Linear with a full-scale sine wave at 1, scaled up by Gain (the top is 1 / Gain).
-    const yOf = db => linear ? bottom - (bottom - top) * Math.pow(10, db / 20) * scope.specGain.gain
+    const normalized = scope.prefs.level === 'norm';
+    // dB; Linear with a full-scale sine wave at 1, scaled up by Gain (the top is 1 / Gain); or
+    // Linear (Normalized) with the highest component of the last 0.3 s at 1.
+    const scale = normalized ? (scope.specPeak > 1e-6 ? 1 / scope.specPeak : 1) : scope.specGain.gain;
+    const yOf = db => (linear || normalized) ? bottom - (bottom - top) * Math.pow(10, db / 20) * scale
                              : top + (bottom - top) * (SCOPE_DB_MAX - db) / (SCOPE_DB_MAX - SCOPE_DB_MIN);
     const kHz = f => f >= 1000 ? (f / 1000) + 'k' : String(f);
 
@@ -5858,11 +5866,25 @@
     g.textAlign = 'left';
     g.textBaseline = 'bottom';
     g.textBaseline = 'top';
-    if (linear) {
+    if (linear || normalized) {
       for (let a = 10; a >= 0; a -= 2) {
         const y = Math.round(bottom - (bottom - top) * a / 10) + 0.5;
         g.moveTo(0, y); g.lineTo(c.w, y);
-        if (a > 0) g.fillText(String(a / 10 / scope.specGain.gain), 4, y + 2);
+        if (a > 0) g.fillText(String(normalized ? a / 10 : a / 10 / scope.specGain.gain), 4, y + 2);
+      }
+      if (normalized) {
+        // 1/2, 1/3 and 1/4, where the harmonics of a sawtooth wave reach.
+        g.stroke();
+        g.beginPath();
+        g.setLineDash([4, 4]);
+        [2, 3, 4].forEach(k => {
+          const y = Math.round(bottom - (bottom - top) / k) + 0.5;
+          g.moveTo(0, y); g.lineTo(c.w, y);
+          g.fillText('1/' + k, 40, y + 2);
+        });
+        g.stroke();
+        g.setLineDash([]);
+        g.beginPath();
       }
     } else {
       for (let db = SCOPE_DB_MAX; db >= SCOPE_DB_MIN; db -= 20) {
@@ -5940,7 +5962,8 @@
       }
     }
     // The legend, in the corner the spectrum seldom reaches.
-    const legend = ['Nyquist: ' + kHz(nyquist) + 'Hz' + (linear ? '   \u00d7' + scope.specGain.gain + (scope.prefs.gain === 'auto' ? ' (Auto)' : '') : '')];
+    const legend = ['Nyquist: ' + kHz(nyquist) + 'Hz' + (linear ? '   \u00d7' + scope.specGain.gain + (scope.prefs.gain === 'auto' ? ' (Auto)' : '') : '') +
+                    (normalized ? '   The highest at 1' : '')];
     if (scope.prefs.harmonics && scope.note !== null) legend.push('Harmonics (marks above)', 'Folded back (marks below)');
     g.font = '12px system-ui, sans-serif';
     g.textAlign = 'right';
