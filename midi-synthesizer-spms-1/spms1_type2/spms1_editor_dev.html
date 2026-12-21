@@ -1634,7 +1634,11 @@
     .scope-bar .form-group label { margin-bottom: 0; white-space: nowrap; }
     .scope-bar .form-group select { width: auto; min-width: 0; max-width: 260px; text-overflow: ellipsis; }
     .scope-bar .check { margin-bottom: 0; }
-    .scope-status { color: #666; margin-left: auto; white-space: nowrap; }
+    /* Each part as wide as its longest text (scopeFixStatus), so that a longer note name or level
+       does not make the bar wrap where it did not before. */
+    .scope-status { color: #666; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .scope-status span { display: inline-block; text-align: right; }
+    .scope-status span + span { margin-left: 12px; }
     .scope-views {
       flex: 1 1 auto;
       min-height: 0;
@@ -1779,7 +1783,7 @@
     <label class="check" title="Marks above the spectrum where the harmonics of the last note played are, and below it where those above the Nyquist frequency fold back to (aliasing). The pitch is that of the note alone, without Pitch Bend or the oscillator's own pitch settings"><input type="checkbox" id="scope-harmonics"> Harmonics</label>
     <button class="btn" id="scope-freeze" aria-pressed="false" title="Stop the picture where it is">Freeze</button>
     <label class="check" title="Show the Scope on the right half of the Controls tab too, with the same settings, so that it can be watched while the sliders move (in a window over 800px wide; the controls go in two columns from 1800px, and in one below)"><input type="checkbox" id="scope-beside"> Beside Controls</label>
-    <span class="scope-status" id="scope-status"></span>
+    <span class="scope-status" id="scope-status"><span id="scope-status-note"></span><span id="scope-status-peak"></span><span id="scope-status-rate"></span></span>
   </div>
   <div class="scope-views">
     <canvas id="scope-wave" aria-label="Waveform"></canvas>
@@ -5695,13 +5699,33 @@
     c.g.fillText(text, c.w / 2, c.h / 2);
   }
 
+  const SCOPE_STATUS_LONGEST = ['Last note: C#-1 (12543.9 Hz)', 'Peak: -100.0 dBFS', '192 kHz'];
+  const SCOPE_STATUS_IDS = ['scope-status-note', 'scope-status-peak', 'scope-status-rate'];
+
+  function scopeStatus(...texts) {
+    SCOPE_STATUS_IDS.forEach((id, i) => {
+      const span = document.getElementById(id);
+      if (span.textContent !== texts[i]) span.textContent = texts[i];
+    });
+  }
+
+  // Sets each part of the status to the width of its longest text, measured in the status's font
+  // on a canvas, as the Scope may be hidden; again once the fonts are in.
+  function scopeFixStatus() {
+    const style = getComputedStyle(document.getElementById('scope-status'));
+    const g = document.createElement('canvas').getContext('2d');
+    g.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    SCOPE_STATUS_IDS.forEach((id, i) => {
+      document.getElementById(id).style.width = Math.ceil(g.measureText(SCOPE_STATUS_LONGEST[i]).width * 1.05) + 2 + 'px';
+    });
+  }
+
   function scopeFrame() {
     scope.raf = requestAnimationFrame(scopeFrame);
     if (scope.frozen && scope.time) return;
     const analyser = scopeAnalyser();
     const wave = scopeCanvas('scope-wave');
     const spectrum = scopeCanvas('scope-spectrum');
-    const status = document.getElementById('scope-status');
     const noteText = scope.note === null ? '' : 'Last note: ' + scopeNoteName(scope.note) + ' (' + scopeNoteHz(scope.note).toFixed(1) + ' Hz)';
     if (!analyser) {
       let text;
@@ -5710,7 +5734,7 @@
       else text = 'Choose SPMS-1 Web in MIDI Out, and play';
       scopeMessage(wave, text);
       scopeMessage(spectrum, text);
-      status.textContent = noteText;
+      scopeStatus(noteText, '', '');
       scope.time = null;
       return;
     }
@@ -5725,8 +5749,7 @@
     let peak = 0;
     for (let i = n - Math.round(rate * 0.1); i < n; i++) peak = Math.max(peak, Math.abs(scope.time[i]));
     scopeUpdateGain(scope.time, rate);
-    status.textContent = [noteText, 'Peak: ' + (peak > 0 ? (20 * Math.log10(peak)).toFixed(1) + ' dBFS' : '-inf'),
-                          (rate / 1000) + ' kHz'].filter(t => t).join('   ');
+    scopeStatus(noteText, 'Peak: ' + (peak > 0 ? (20 * Math.log10(peak)).toFixed(1) + ' dBFS' : '-inf'), (rate / 1000) + ' kHz');
     scopeDrawWave(wave, scope.time, rate);
     scopeDrawSpectrum(spectrum, scope.freq, rate);
   }
@@ -6006,6 +6029,8 @@
     const axis = document.getElementById('scope-axis');
     const level = document.getElementById('scope-level');
     const harmonics = document.getElementById('scope-harmonics');
+    scopeFixStatus();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scopeFixStatus);
     const beside = document.getElementById('scope-beside');
     beside.checked = scope.prefs.beside;
     beside.addEventListener('change', () => { scope.prefs.beside = beside.checked; saveScopePrefs(); scopePlace(); });
