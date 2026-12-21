@@ -146,7 +146,7 @@
     }
     .midi-bar .form-group {
       margin-bottom: 0;
-      flex: 1 1 220px;
+      flex: 1 1 160px;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -172,10 +172,18 @@
     }
     /* A long device name is cut short; its title gives it in full. */
     .midi-bar .form-group select {
+      flex: 1 1 0;
+      width: 0;
       min-width: 0;
       text-overflow: ellipsis;
     }
+    /* Send Patch, Get Patch and Mute, close together, so that they stay on the line with the selects. */
+    .midi-btns {
+      display: flex;
+      gap: 6px;
+    }
     .midi-bar .form-group.narrow select {
+      flex: 0 0 auto;
       width: auto;
     }
     .midi-bar .check {
@@ -1738,9 +1746,11 @@
         <option value="">(None)</option>
       </select>
     </div>
+    <div class="midi-btns">
     <button class="btn primary" id="btn-send" title="Send the whole patch again: NRPN and CC values, between Mute on and off. Every change is sent as it is made.">Send Patch</button>
     <button class="btn" id="btn-get" title="Get the patch that the synth has by MIDI In (NRPN Dump): the NRPN entries, the CC values and the name. Undo goes back (and sends it)">Get Patch</button>
     <button class="btn" id="btn-mute" aria-pressed="false" title="Mute the synth (NRPN Mute), to change its patch unheard; turned off, it sounds again about 15 ms later">Mute</button>
+    </div>
   </div>
   <div class="midi-note" id="midi-note" hidden></div>
 </div>
