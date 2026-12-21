@@ -411,36 +411,36 @@
     @container (min-width: 380px) {
       .slider-label { flex: 0 0 140px; min-width: 0; }
     }
-    /* In four columns the CC number goes on the line of the name, and the panels are packed
+    /* In four columns (not with the Scope beside, which leaves the controls half the window) the CC number goes on the line of the name, and the panels are packed
        tighter, so the soft keyboard fits a full HD window under them even with a bookmarks bar. */
     @media (min-width: 1872px) {
-      .slider-label .ctl-sub { display: inline; }
-      .control-row { gap: 6px; }
-      .editor-column { gap: 12px; }
+      body:not(.scope-beside) .slider-label .ctl-sub { display: inline; }
+      body:not(.scope-beside) .control-row { gap: 6px; }
+      body:not(.scope-beside) .editor-column { gap: 12px; }
       /* More on the left than the right, for the favorite's star, and as much in all. */
-      .editor-column .panel { padding: 8px 8px 8px 12px; }
-      .fav-toggle { left: -12px; font-size: 0.7rem; }
-      .slider-knob-zone.fav::before { inset: -3px -8px -3px -12px; }
-      .editor-column .panel h2 { margin-bottom: 4px; }
-      #init-values { padding: 6px; }
+      body:not(.scope-beside) .editor-column .panel { padding: 8px 8px 8px 12px; }
+      body:not(.scope-beside) .fav-toggle { left: -12px; font-size: 0.7rem; }
+      body:not(.scope-beside) .slider-knob-zone.fav::before { inset: -3px -8px -3px -12px; }
+      body:not(.scope-beside) .editor-column .panel h2 { margin-bottom: 4px; }
+      body:not(.scope-beside) #init-values { padding: 6px; }
       /* A quarter of a full HD window leaves the slider less than a name, so the gaps and the
          numbers beside it are narrower: enough that the thumb travels at least 120 pixels, a
          pixel a step from 4 to 124. */
-      .editor-grid { column-gap: 10px; }
-      .slider-knob-zone, .slider-input-wrapper { gap: 4px; }
+      body:not(.scope-beside) .editor-grid { column-gap: 10px; }
+      body:not(.scope-beside) .slider-knob-zone, body:not(.scope-beside) .slider-input-wrapper { gap: 4px; }
       /* One width for every name, the longest's, so every slider is as long as the others; a
          name longer still, with the source of a routed parameter, wraps onto a second line, and
          is cut short only past that, rather than shortening its slider. */
-      .slider-label {
+      body:not(.scope-beside) .slider-label {
         flex: 0 0 200px; min-width: 0; overflow: hidden;
         display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
       }
-      .slider-label .cc-num, .slider-label .ctl-hint { font-size: 0.65rem; }
+      body:not(.scope-beside) .slider-label .cc-num, body:not(.scope-beside) .slider-label .ctl-hint { font-size: 0.65rem; }
       /* Under the wrapper, so as to outrank the rules for the two further down. */
-      .slider-input-wrapper .slider-value { min-width: 24px; font-size: 0.85rem; }
-      .slider-input-wrapper .slider-norm { min-width: 34px; font-size: 0.65rem; }
+      body:not(.scope-beside) .slider-input-wrapper .slider-value { min-width: 24px; font-size: 0.85rem; }
+      body:not(.scope-beside) .slider-input-wrapper .slider-norm { min-width: 34px; font-size: 0.65rem; }
       /* One row, which takes the extra height of the tab. */
-      .editor-grid { align-content: stretch; }
+      body:not(.scope-beside) .editor-grid { align-content: stretch; }
     }
     @media (min-width: 1280px) {
       /* The page around the panels is packed tighter, so that the controls and the soft
@@ -1642,6 +1642,26 @@
       grid-template-rows: 1fr 2fr;
       gap: 10px;
     }
+    /* The Scope beside the controls (Beside Controls, from 801px): the controls on the left, in two
+       columns from 1800px, where each has the 430px a slider row needs, and in one below; the Scope
+       on the right, as high as the window leaves above the soft keyboard (fitTabArea), kept in
+       sight while the page scrolls. */
+    @media (min-width: 801px) {
+      body.scope-beside #tab-controls:not([hidden]) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 16px;
+        align-items: start;
+      }
+      body.scope-beside .editor-grid { grid-template-columns: 1fr; }
+      body.scope-beside #tab-controls > #tab-scope {
+        position: sticky;
+        top: 10px;
+      }
+    }
+    @media (min-width: 1800px) {
+      body.scope-beside .editor-grid { grid-template-columns: 1fr 1fr; }
+    }
     .scope-views canvas {
       display: block;
       width: 100%;
@@ -1757,6 +1777,7 @@
     </div>
     <label class="check" title="Marks above the spectrum where the harmonics of the last note played are, and below it where those above the Nyquist frequency fold back to (aliasing). The pitch is that of the note alone, without Pitch Bend or the oscillator's own pitch settings"><input type="checkbox" id="scope-harmonics"> Harmonics</label>
     <button class="btn" id="scope-freeze" aria-pressed="false" title="Stop the picture where it is">Freeze</button>
+    <label class="check" title="Show the Scope on the right half of the Controls tab too, with the same settings, so that it can be watched while the sliders move (in a window over 800px wide; the controls go in two columns from 1800px, and in one below)"><input type="checkbox" id="scope-beside"> Beside Controls</label>
     <span class="scope-status" id="scope-status"></span>
   </div>
   <div class="scope-views">
@@ -5517,7 +5538,7 @@
   // where a full-scale sine wave reads 20 log10(0.42 / 2), so that much is added: it reads 0 dB.
   const SCOPE_DB_OFFSET = -20 * Math.log10(0.42 / 2);
   const scope = {
-    prefs: { source: 'synth', deviceId: '', span: 'cycles', gain: 'auto', axis: 'lin', level: 'db', harmonics: true },
+    prefs: { source: 'synth', deviceId: '', span: 'cycles', gain: 'auto', axis: 'lin', level: 'db', harmonics: true, beside: false },
     gain: 1,             // The scale of the waveform now
     gainUpSince: 0,      // Since when (ms) Auto would have the scale up, or 0
     specGain: { gain: 1, upSince: 0 },  // The same for the spectrum in Linear
@@ -5984,6 +6005,9 @@
     const axis = document.getElementById('scope-axis');
     const level = document.getElementById('scope-level');
     const harmonics = document.getElementById('scope-harmonics');
+    const beside = document.getElementById('scope-beside');
+    beside.checked = scope.prefs.beside;
+    beside.addEventListener('change', () => { scope.prefs.beside = beside.checked; saveScopePrefs(); scopePlace(); });
     source.value = scope.prefs.source;
     span.value = scope.prefs.span;
     gain.value = scope.prefs.gain;
@@ -6017,13 +6041,34 @@
   }
   WIDE_HEADER.addEventListener('change', () => { placeMIDIPanel(); fitTabArea(); });
 
+  let currentTab = 'controls';
+
+  // The Scope goes on its own tab, and with Beside Controls on the right half of the Controls tab
+  // as well: the one element moved between the two, so that it keeps one set of settings.
+  const SCOPE_BESIDE_MEDIA = window.matchMedia('(min-width: 801px)');
+  function scopePlace() {
+    const beside = scope.prefs.beside && SCOPE_BESIDE_MEDIA.matches;
+    const tab = document.getElementById('tab-scope');
+    const controls = document.getElementById('tab-controls');
+    document.body.classList.toggle('scope-beside', beside);
+    if (beside && currentTab === 'controls') {
+      if (tab.parentNode !== controls) controls.appendChild(tab);
+      tab.hidden = false;
+    } else {
+      if (tab.parentNode === controls) controls.after(tab);
+      tab.hidden = currentTab !== 'scope';
+    }
+    fitTabArea();
+    scopeShow(!tab.hidden);
+  }
+  SCOPE_BESIDE_MEDIA.addEventListener('change', scopePlace);
+
   function showTab(name) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.getElementById('tab-controls').hidden = name !== 'controls';
     document.getElementById('tab-patch').hidden = name !== 'patch';
-    document.getElementById('tab-scope').hidden = name !== 'scope';
-    fitTabArea();
-    scopeShow(name === 'scope');
+    currentTab = name;
+    scopePlace();
     if (name === 'patch') {
       if (!viewTouched) fitView();
       renderWires();
@@ -6061,6 +6106,7 @@
     const narrow = matchMedia('(max-width: 800px)').matches;
     if (!controls.hidden) {
       if (!narrow) controls.style.minHeight = height + 'px';
+      if (!scopeTab.hidden) scopeTab.style.height = Math.max(320, height) + 'px';
     } else if (!scopeTab.hidden) {
       scopeTab.style.height = Math.max(320, height) + 'px';
     } else if (!app.hidden) {
