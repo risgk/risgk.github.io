@@ -949,8 +949,8 @@ end
   const pattern = value => String((value >> 2) + 1);
   const signed = value => (value > 64 ? '+' : '') + (value - 64);
   const knobSettings = [
-    ['Step 1 Root', 'Degree', 2, degree], ['Step 2 Root', 'Degree', 22, degree],
-    ['Step 3 Root', 'Degree', 14, degree], ['Step 4 Root', 'Degree', 18, degree],
+    ['Step 1 Root', 'Degree', 10, degree], ['Step 2 Root', 'Degree', 22, degree],
+    ['Step 3 Root', 'Degree', 6, degree], ['Step 4 Root', 'Degree', 18, degree],
     ['Arpeggio', 'Pattern', 2, pattern], ['Cutoff', 'CC#74', 64, signed],
     ['Resonance', 'CC#71', 64, signed],
     ['BPM', 'Tempo', 64, value => String(Math.min(240, Math.max(30, value * 2 - 8)))],
@@ -1098,15 +1098,27 @@ end
   let savedName = '';
   try { savedName = localStorage.getItem(STORAGE_KEY) || ''; } catch (e) { /* not available */ }
 
-  function listOutputs() {
+  // Browser MIDI Link: sends the messages to another page of the same browser (e.g. SPMS-1 (type-2) Editor),
+  // each as { data: [bytes] } on a BroadcastChannel. The pages must be of the same site, or both local files
+  const browserMidiLink = window.BroadcastChannel ? {
+    id: 'browser-midi-link', name: 'Browser MIDI Link', state: 'connected', channel: new BroadcastChannel('browser-midi-link'),
+    send(bytes) { this.channel.postMessage({ data: bytes }); },
+  } : null;
+
+  function outputPorts() {
     const ports = midiAccess ? [...midiAccess.outputs.values()] : [];
+    if (browserMidiLink) ports.push(browserMidiLink);
+    return ports;
+  }
+  function listOutputs() {
+    const ports = outputPorts();
     $('output').replaceChildren(new Option('(None)', ''), ...ports.map(port => new Option(port.name, port.id)));
     const port = ports.find(port => output && port.id === output.id) || ports.find(port => port.name === savedName);
     $('output').value = port ? port.id : '';
     selectOutput();
   }
   function selectOutput() {
-    const next = (midiAccess && midiAccess.outputs.get($('output').value)) || null;
+    const next = outputPorts().find(port => port.id === $('output').value) || null;
     if (next === output) return;
     if (output && output.state === 'connected') stopNotes();
     output = next;
@@ -1122,9 +1134,9 @@ end
       midiAccess = access;
       midiAccess.addEventListener('statechange', listOutputs);
       listOutputs();
-    }, () => showStatus('MIDI access is not allowed (or failed)', true));
+    }, () => showStatus('MIDI devices are not allowed: only Browser MIDI Link can be used', true));
   } else {
-    showStatus('Web MIDI is not available in this browser', true);
+    showStatus('Web MIDI is not available: only Browser MIDI Link can be used', true);
   }
 
   // Power (the script reads the Dual Button at the startup, as PRMC-1 does)
